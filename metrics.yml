@@ -1,0 +1,12 @@
+# GMV = items value of delivered orders (before delivery fee and discount)
+metrics:
+  gmv: {table: fct_orders, sql: "sum(gmv_inr) filter (status='delivered')"}
+  orders: {table: fct_orders, sql: "count(*) filter (status='delivered')"}
+  aov: {table: fct_orders, sql: "avg(gmv_inr) filter (status='delivered')"}
+  ad_spend: {table: fct_clicks, sql: "sum(cost_inr)"}
+  ctr: {sql: "clicks / viewable_impressions"}
+  conversion_rate: {sql: "distinct clicks with an attributed order / clicks"}
+  roas: {sql: "attributed delivered GMV (24h last click) / ad_spend"}
+  incremental_roas: {sql: "difference-in-differences incremental GMV / ad_spend, same cities and weeks"}
+dimensions: [city, cuisine, week, restaurant_id, platform]
+week: "Week 1 starts Monday 2026-04-06"

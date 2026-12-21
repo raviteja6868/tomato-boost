@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomato Boost</title>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<style>
+body{font:16px/1.5 'Anek Latin',sans-serif;color:#2a1714;background:#fff;max-width:940px;margin:auto;padding:16px}
+h1{font-size:2.2rem;line-height:1.15;font-weight:800;color:#b3261e}
+nav button,form button{font:inherit;padding:6px 14px;border:2px solid #b3261e;background:#fff;color:#b3261e;cursor:pointer}
+nav button[aria-pressed=true],form button{background:#b3261e;color:#fff}
+.bar{display:grid;grid-template-columns:170px 1fr 50px;gap:8px;margin:6px 0}.bar i{display:block;height:22px;background:#b3261e}
+input,select{font:inherit;padding:7px;max-width:100%}form{display:flex;gap:8px}form input{flex:1;min-width:0}
+.scroll{overflow-x:auto}td,th{padding:4px 12px 4px 0;text-align:left;border-bottom:1px solid #ddd}pre{white-space:pre-wrap;background:#f6f3f2;padding:10px}
+</style>
+<h1>Boost’s 3x counts orders after a click, not orders it added</h1>
+<div class="bar">Sales method<i style="width:89%"></i><b>3.12</b></div>
+<div class="bar">Added, first launch<i style="width:13%"></i><b>0.46</b></div>
+<p>GMV per rupee of ad spend. The 95% interval for added GMV is -0.44 to 1.33. <a href="/report">Read the memo and report</a></p>
+<nav><button data-v="team" aria-pressed="true">Ads team</button> <button data-v="rest">Restaurant</button> <button data-v="ai">Ask the analyst</button></nav>
+<section id="team"><p id="kpi"></p><h2>Average delivered GMV per city, by week</h2><canvas id="wk"></canvas><p>First launch is week 9, second is week 17.</p><h2>Attributed return by city</h2><div class="scroll" id="city"></div><h2>Payment failure alerts</h2><div class="scroll" id="al"></div></section>
+<section id="rest" hidden><h2>Your Boost results</h2><select id="pick" aria-label="Restaurant"></select><p id="sum"></p><canvas id="rc"></canvas><p>“Orders after a click” means within 24 hours. Some of those customers would have ordered anyway.</p></section>
+<section id="ai" hidden><h2>Ask the analyst</h2><form id="f"><input id="q" aria-label="Question" placeholder="Which city has the highest CTR?"><button>Ask</button></form><div id="out" aria-live="polite"></div></section>
+<script>
+const $=i=>document.getElementById(i),get=u=>fetch(u).then(r=>r.json()),money=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const esc=v=>String(v).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const table=(h,r)=>'<table><tr>'+h.map(x=>'<th>'+esc(x)).join('')+'</tr>'+r.map(a=>'<tr>'+a.map(x=>'<td>'+esc(typeof x=='number'?+x.toFixed(3):x)).join('')+'</tr>').join('')+'</table>';
+const charts={},draw=(id,type,labels,sets)=>{charts[id]?.destroy();charts[id]=new Chart($(id),{type,data:{labels,datasets:sets.map(([label,data],i)=>({label,data,borderColor:['#b3261e','#2e7d4f'][i],backgroundColor:['#b3261e','#2e7d4f'][i]}))}})};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>document.querySelectorAll('nav button').forEach(x=>{x.setAttribute('aria-pressed',x==b);$(x.dataset.v).hidden=x!=b}));
+get('/api/team').then(d=>{const[s,c,v,r]=d.kpi;$('kpi').textContent=`Spend ${money(s)}. CTR ${(c*100).toFixed(2)}%. Clicks to orders ${(v*100).toFixed(2)}%. Attributed ROAS ${r.toFixed(2)}.`;
+draw('wk','line',d.weekly.map(x=>x[0]),[['First-launch cities',d.weekly.map(x=>x[1])],['Second-launch cities',d.weekly.map(x=>x[2])]]);
+$('city').innerHTML=table(['City','Spend (₹)','Attributed ROAS'],d.city);$('al').innerHTML=d.alerts.length?table(['Week','City','App','Method','Attempts','Failure rate'],d.alerts):'No alerts.'});
+const show=id=>get('/api/restaurant/'+id).then(d=>{const t=i=>d.weekly.reduce((a,x)=>a+x[i],0);$('sum').textContent=`You spent ${money(t(1))} on ${t(2)} clicks. ${t(3)} orders (${money(t(4))}) came after a click. Days over budget: ${d.over_budget_days}.`;
+draw('rc','bar',d.weekly.map(x=>'Week '+x[0]),[['Ad spend (₹)',d.weekly.map(x=>x[1])],['Order value after a click (₹)',d.weekly.map(x=>x[4])]])});
+get('/api/restaurants').then(l=>{$('pick').innerHTML=l.map(([i,n])=>`<option value="${esc(i)}">${esc(n)}</option>`).join('');$('pick').onchange=e=>show(e.target.value);show(l[0][0])});
+$('f').onsubmit=async e=>{e.preventDefault();$('out').textContent='Working…';const d=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('q').value})}).then(r=>r.json()).catch(()=>({answer:'The request failed. Try again.'}));
+$('out').innerHTML='<p>'+esc(d.answer)+'</p>'+(d.rows?.length?'<canvas id="ac"></canvas><div class="scroll">'+table(d.columns,d.rows.slice(0,30))+'</div>':'')+(d.sql?'<pre>'+esc(d.sql)+'</pre>':'');
+if(d.rows?.length){const n=d.columns.findIndex((_,i)=>i&&typeof d.rows[0][i]=='number'),k=n<0?0:n,r=d.rows.slice(0,30);delete charts.ac;if(typeof r[0][k]=='number')draw('ac','bar',r.map((x,i)=>k?x[0]:d.columns[0]),[[d.columns[k],r.map(x=>x[k])]])}};
+</script>

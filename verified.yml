@@ -1,0 +1,30 @@
+- q: What was total GMV over the six months?
+  sql: select sum(gmv_inr) from fct_orders where status='delivered'
+- q: How many restaurants ran Boost at least once?
+  sql: select count(distinct restaurant_id) from dim_campaign
+- q: What is the overall CTR of Boost?
+  sql: select count(*)/(select sum(viewable_impressions) from fct_impressions) ctr from fct_clicks
+- q: What share of Boost clicks led to an order?
+  sql: select (select count(distinct click_id) from fct_attribution)/count(*) from fct_clicks
+- q: What was total ad spend?
+  sql: select sum(cost_inr) from fct_clicks
+- q: What is the ROAS of Boost the way sales measures it?
+  sql: select (select sum(gmv_inr) from fct_attribution)/sum(cost_inr) from fct_clicks
+- q: Which city has the highest CTR?
+  sql: with c as (select city,count(*) n from fct_clicks join dim_restaurant using(restaurant_id) group by 1), i as (select city,sum(viewable_impressions) v from fct_impressions join dim_campaign using(campaign_id) join dim_restaurant using(restaurant_id) group by 1) select city,n/v from c join i using(city) order by 2 desc limit 3
+- q: Which cuisine converts clicks to orders best?
+  sql: select cuisine,count(distinct a.click_id)/count(distinct c.click_id) r from fct_clicks c join dim_restaurant using(restaurant_id) left join fct_attribution a using(click_id) group by 1 order by 2 desc limit 3
+- q: After launch, is the average order value different at restaurants that ran Boost?
+  sql: select avg(gmv_inr) filter(restaurant_id in (select restaurant_id from dim_campaign)) boost_aov, avg(gmv_inr) filter(restaurant_id not in (select restaurant_id from dim_campaign)) other_aov from fct_orders where status='delivered' and order_ts::date>=case when city in ('Bengaluru','Hyderabad','Pune','Chennai') then date '2026-06-01' else date '2026-07-27' end
+- q: Which week had the lowest GMV in Kolkata, and by how much did it fall?
+  sql: with w as (select week,sum(gmv_inr) g from fct_orders where city='Kolkata' and status='delivered' group by 1), x as (select *,g/lag(g) over(order by week)-1 ch, lag(g) over(order by week) prev from w) select week,g,prev,ch from x order by g limit 1
+- q: What share of orders were cancelled, and what share failed at payment?
+  sql: select avg((status='cancelled')::int) cancelled, avg((status='payment_failed')::int) payment_failed from fct_orders
+- q: Which restaurant spent the most on Boost, and how much?
+  sql: select restaurant_id,name,sum(cost_inr) s from fct_clicks join dim_restaurant using(restaurant_id) group by all order by s desc limit 1
+- q: What share of all ad spend comes from the top 10% of advertisers?
+  sql: with s as (select restaurant_id,sum(cost_inr) s from fct_clicks group by 1), r as (select *,row_number() over(order by s desc) n,count(*) over() t from s) select sum(s) filter(n<=ceil(t*0.1))/sum(s) from r
+- q: How did all-India GMV change in week 21 compared with week 20?
+  sql: select sum(gmv_inr) filter(week=21)/sum(gmv_inr) filter(week=20)-1 change from fct_orders where status='delivered'
+- q: How many distinct customers clicked an ad and then ordered from that restaurant?
+  sql: select count(distinct customer_id) from fct_attribution
