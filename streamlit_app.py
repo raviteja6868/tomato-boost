@@ -3,13 +3,30 @@ import pandas as pd, streamlit as st
 
 st.set_page_config(page_title='Tomato Boost', layout='wide')
 
+need = ['fetch.py', 'build.py', 'models/star.sql', 'semantic/metrics.yml', 'semantic/verified.yml',
+        'app/main.py', 'app/analyst.py']
+missing = [f for f in need if not pathlib.Path(f).exists()]
+if missing:
+    st.error('These files are missing from the GitHub repo: ' + ', '.join(missing))
+    st.stop()
+
 @st.cache_resource(show_spinner='Downloading data and building models (first start only)')
 def setup():
-    if not pathlib.Path('tomato.duckdb').exists():
+    ready = pathlib.Path('.built')
+    if not ready.exists():
         for script in ('fetch.py', 'build.py'):
-            subprocess.run([sys.executable, script], check=True)
+            done = subprocess.run([sys.executable, script], capture_output=True, text=True)
+            if done.returncode:
+                raise RuntimeError(f'{script} failed: {done.stderr[-1500:]}')
+        ready.touch()
 
-setup()
+try:
+    setup()
+except RuntimeError as e:
+    st.error('Setup failed')
+    st.code(str(e))
+    st.stop()
+
 try:
     os.environ['ANTHROPIC_API_KEY'] = st.secrets['ANTHROPIC_API_KEY']
 except (KeyError, FileNotFoundError):
