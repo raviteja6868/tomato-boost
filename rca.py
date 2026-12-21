@@ -1,0 +1,12 @@
+exec(open('analysis.py').read().split('def did')[0])
+s=q("select week,sum(sessions) s from fct_sessions where city='Kolkata' group by 1").set_index('week').s
+k=p[p.city=='Kolkata'].set_index('week')
+f=lambda w:(s[w],k.orders[w]/s[w],k.gmv[w]/k.orders[w])
+a,b=f(20),f(21); tot=np.log(k.gmv[21]/k.gmv[20])
+for n,x,y in zip(['traffic','conversion','aov'],a,b): print(n,x,y,y/x-1,'share',np.log(y/x)/tot)
+print(q("""select app_version,payment_method,count(*) n,avg((status='payment_failed')::int) fail from fct_orders where city='Kolkata' and week=21 and platform='android' group by all order by fail desc limit 5"""))
+print(q("""select week,count(*) filter(status='payment_failed') failed,avg((status='payment_failed')::int) rate,avg((status='cancelled')::int) cx,avg(gmv_inr) filter(status='payment_failed') aov from fct_orders where city='Kolkata' and week between 17 and 24 group by 1 order by 1"""))
+base=k.gmv[[19,20,22,23]].mean()
+o=p[(p.city!='Kolkata')].groupby('week').gmv.sum(); expected=base*o[21]/o[[19,20,22,23]].mean()
+print('actual',k.gmv[21],'base',base,'gap',base-k.gmv[21],'controlled gap',expected-k.gmv[21])
+print(q("select date,sum(rain_mm) rain from dim_city_day where city='Kolkata' and date between '2026-08-22' and '2026-08-31' group by 1 order by 1"))
